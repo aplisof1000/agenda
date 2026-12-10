@@ -1,0 +1,19 @@
+AGENDA SEMANAL - instalación desde cero
+
+Contenido de esta carpeta (todo debe quedar junto, en la raíz del repositorio):
+  index.html, config.js, manifest.webmanifest, sw.js, icon-192.png, icon-512.png  -> la aplicación
+  schema.sql  -> base de datos (se ejecuta en Supabase; no hace falta subirlo a Netlify, pero no estorba)
+
+Pasos
+1. Supabase: crear proyecto > SQL Editor > pegar y ejecutar todo schema.sql.
+   (Opcional) Authentication > Providers > Email > desactivar "Confirm email".
+2. Project Settings > API: copiar "Project URL" y la clave "anon public".
+3. Editar config.js y pegar esos dos datos. (Nunca usar la clave service_role.)
+4. Subir el CONTENIDO de la carpeta a un repositorio de GitHub (raíz del repositorio).
+5. Netlify > Add new site > Import an existing project > GitHub > elegir el repositorio.
+   Build command: vacío. Publish directory: . (o vacío). Deploy.
+6. Supabase > Authentication > URL Configuration: poner la dirección de Netlify en
+   Site URL y en Redirect URLs.
+7. Celular: abrir la dirección de Netlify
+   Android (Chrome): menú ⋮ > Instalar aplicación.
+   iPhone (Safari): Compartir > Agregar a pantalla de inicio.

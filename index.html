@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agenda semanal</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b6e7f">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda">
+<style>
+:root{--bg:#eef2f4;--sf:#fff;--tx:#17262e;--mu:#5d727d;--ac:#0b6e7f;--ok:#2f7d4f;--pe:#b4571b;--bd:#cfdadf}
+@media(prefers-color-scheme:dark){:root{--bg:#10191d;--sf:#18262c;--tx:#e6eef1;--mu:#92a8b2;--ac:#4cc0d3;--ok:#6cc58b;--pe:#f0a46b;--bd:#2b3d45}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+#app{max-width:860px;margin:0 auto;padding:12px}
+h1{font-size:1.3rem;margin:4px 0 10px}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px}
+.tabs button{flex:0 0 auto;padding:8px 12px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.tabs button.hoy{font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin:12px 0}
+.bar .sp{flex:1}
+.ib{display:inline-flex;flex-direction:column;align-items:center;gap:1px;min-width:62px;padding:6px 8px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;font:inherit;font-size:.72rem;cursor:pointer}
+.ib span{font-size:1.25rem;line-height:1.2}
+.ib:hover,.tabs button:hover{border-color:var(--ac)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.card{background:var(--sf);border:1px solid var(--bd);border-left:5px solid var(--pe);border-radius:8px;padding:10px 12px;margin:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card.gestionado{border-left-color:var(--ok)}
+.card.gestionado .t{text-decoration:line-through;color:var(--mu)}
+.hora{font-weight:700;font-variant-numeric:tabular-nums;min-width:52px}
+.info{flex:1;min-width:180px}.t{font-weight:600}.d{color:var(--mu);font-size:.9rem;white-space:pre-wrap}
+.an{display:inline-block;margin:3px 6px 0 0;font-size:.85rem;color:var(--ac);cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font-family:inherit}
+.acc{display:flex;gap:4px}
+.anx{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px;font-size:.88rem}.anx span{flex:1;min-width:120px;word-break:break-all}
+.anx .ib{min-width:46px;padding:2px 6px;font-size:.62rem}.anx .ib span{font-size:1rem;flex:none;min-width:0}
+label{display:block;font-size:.85rem;color:var(--mu);margin:6px 0 2px}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit}
+.bar input,.bar select{width:auto}
+dialog{border:1px solid var(--bd);border-radius:10px;background:var(--sf);color:var(--tx);width:min(480px,94vw);padding:16px}
+dialog::backdrop{background:#0008}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vacio{color:var(--mu);padding:24px;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border-bottom:1px solid var(--bd);padding:6px;text-align:left}
+#rep{max-width:860px;margin:0 auto;padding:0 12px}
+@media print{#app{display:none}body{background:#fff;color:#000}#rep{color:#000}}
+</style></head><body>
+<div id="app"></div><div id="rep"></div>
+<dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const {SUPABASE_URL,SUPABASE_KEY}=window.CONFIG||{};
+const OK=!!SUPABASE_URL&&!SUPABASE_URL.includes('TU-PROYECTO')&&!!SUPABASE_KEY&&!SUPABASE_KEY.startsWith('TU_');
+const sb=supabase.createClient(OK?SUPABASE_URL:'https://x.supabase.co',OK?SUPABASE_KEY:'x');
+const DIAS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const pd=s=>new Date(s+'T00:00:00');
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const mon=d=>addD(d,-((d.getDay()+6)%7));
+const w=()=>owner==user.id||nivel=='escritura';
+const ownerEmail=()=>owner==user.id?user.email:(agendas.find(a=>a.owner_id==owner)||{}).email||'';
+const ib=(ic,lb,a,id='',p='')=>`<button class="ib" data-a="${a}" data-id="${id}" data-p="${esc(p)}"><span>${ic}</span>${lb}</button>`;
+const fmt=s=>pd(s).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+let owner=null,nivel='escritura',agendas=[],modo='',user=null,tab=(new Date().getDay()+6)%7,wk=mon(new Date()),fe='',rows=[],ver={d1:iso(mon(new Date())),d2:iso(addD(mon(new Date()),6)),e:''};
+
+async function q(a,b,e){
+  let r=sb.from('actividades').select('*').eq('user_id',owner).gte('fecha',a).lte('fecha',b).order('fecha').order('hora');
+  if(e)r=r.eq('estado',e);
+  const {data,error}=await r; if(error)alert(error.message); return data||[];
+}
+function lista(rs,conFecha){
+  if(!rs.length)return '<div class="vacio">No hay actividades. Usa «Nueva» para agregar una.</div>';
+  return rs.map(r=>`<div class="card ${r.estado}"><div class="hora">${r.hora.slice(0,5)}</div>
+  <div class="info">${conFecha?`<div class="d">${fmt(r.fecha)}</div>`:''}<div class="t">${esc(r.titulo)}</div>
+  ${r.descripcion?`<div class="d">${esc(r.descripcion)}</div>`:''}
+  ${(r.anexos||[]).map(a=>`<div class="anx">📎 <span>${esc(a.name)}</span>${ib('👁️','Ver','abrir',r.id,a.path)}${ib('⬇️','Descargar','bajar',r.id,a.path)}${w()?ib('🗑️','Borrar','qanexo',r.id,a.path):''}</div>`).join('')}</div>
+  <div class="acc">${!w()?'<span class="d">Solo lectura</span>':ib(r.estado=='pendiente'?'✅':'↩️',r.estado=='pendiente'?'Gestionar':'Reabrir','est',r.id)+ib('✏️','Editar','edit',r.id)+ib('🗑️','Borrar','del',r.id)}</div></div>`).join('');
+}
+function top(){
+  const sel=agendas.length?`<div><label>Agenda de</label><select id="ag"><option value="${user.id}">Mi agenda</option>${agendas.map(a=>`<option value="${a.owner_id}" ${a.owner_id==owner?'selected':''}>${esc(a.email)} (${a.nivel})</option>`).join('')}</select></div>`:'';
+  return `<div class="bar">${sel}<span class="sp"></span>${ib('💾','Copias','copias')}${ib('👥','Permisos','perm')}</div>`;
+}
+async function show(){
+  if(!OK){$('#app').innerHTML='<h1>Falta configurar</h1><p>Edita el archivo <b>config.js</b> con la URL y la clave de tu proyecto de Supabase.</p>';return}
+  if(!user){
+    $('#app').innerHTML=`<h1>Agenda semanal</h1><div class="card" style="display:block;max-width:360px;border-left-color:var(--ac)">
+    <label>Correo</label><input id="em" type="email" autocomplete="username"><label>Contraseña (mín. 6)</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="bar">${ib('🔑','Entrar','login')}${ib('🆕','Crear cuenta','signup')}</div></div>`;return;}
+  const hoy=(new Date().getDay()+6)%7;
+  let h=`<h1>Agenda semanal</h1><div class="tabs">${DIAS.map((d,i)=>`<button data-a="tab" data-id="${i}" class="${i==tab?'on':''} ${i==hoy&&iso(wk)==iso(mon(new Date()))?'hoy':''}">${d}</button>`).join('')}<button data-a="tab" data-id="7" class="${tab==7?'on':''}">Anuario</button></div>`;
+  h+=top();
+  if(tab<7){
+    const f=iso(addD(wk,tab)); rows=await q(f,f,fe);
+    h+=`<div class="bar">${ib('⬅️','Semana ant.','prev')}${ib('📍','Hoy','hoy')}${ib('➡️','Semana sig.','next')}<span class="sp"></span>
+    <div><label>Estado</label><select id="fe"><option value="">Todos</option><option value="pendiente" ${fe=='pendiente'?'selected':''}>Pendientes</option><option value="gestionado" ${fe=='gestionado'?'selected':''}>Gestionados</option></select></div>
+    ${w()?ib('➕','Nueva','new'):''}${ib('🚪','Salir','out')}</div><h2 style="font-size:1.05rem;text-transform:capitalize">${fmt(f)}</h2>${lista(rows)}`;
+  }else{
+    rows=await q(ver.d1,ver.d2,ver.e);
+    h+=`<div class="bar"><div><label>Desde</label><input type="date" id="d1" value="${ver.d1}"></div><div><label>Hasta</label><input type="date" id="d2" value="${ver.d2}"></div>
+    <div><label>Estado</label><select id="ve"><option value="">Todos</option><option value="pendiente" ${ver.e=='pendiente'?'selected':''}>Pendientes</option><option value="gestionado" ${ver.e=='gestionado'?'selected':''}>Gestionados</option></select></div></div>
+    <div class="bar">${ib('📆','Por día','pordia')}${ib('🗓️','Por semana','porsem')}${ib('🔍','Buscar','buscar')}<span class="sp"></span>${ib('📄','Reporte pendientes','rep')}${w()?ib('➕','Nueva','new'):''}${ib('🚪','Salir','out')}</div>
+    <div class="d">${rows.length} actividad(es) en el rango</div>${lista(rows,true)}`;
+  }
+  $('#app').innerHTML=h;
+}
+function form(r){
+  window.edit=r||null;
+  const x=r||{fecha:tab<7?iso(addD(wk,tab)):iso(new Date()),hora:'08:00',titulo:'',descripcion:'',estado:'pendiente',anexos:[]};
+  $('#dlg').innerHTML=`<h2 style="margin:0 0 6px;font-size:1.1rem">${r?'Modificar':'Nueva'} actividad</h2>
+  <div class="row2"><div><label>Fecha</label><input type="date" id="f_f" value="${x.fecha}"></div><div><label>Hora</label><input type="time" id="f_h" value="${x.hora.slice(0,5)}"></div></div>
+  <label>Título</label><input id="f_t" value="${esc(x.titulo)}"><label>Descripción</label><textarea id="f_d" rows="3">${esc(x.descripcion)}</textarea>
+  <label>Estado</label><select id="f_e"><option value="pendiente" ${x.estado=='pendiente'?'selected':''}>Pendiente</option><option value="gestionado" ${x.estado=='gestionado'?'selected':''}>Gestionado</option></select>
+  <label>Agregar anexos</label><input type="file" id="f_a" multiple>
+  ${x.anexos.map(a=>`<label style="color:var(--tx)"><input type="checkbox" style="width:auto" data-q="${esc(a.path)}"> Quitar 📎 ${esc(a.name)}</label>`).join('')}
+  <div class="bar" style="justify-content:flex-end">${ib('✖️','Cancelar','cancel')}${ib('💾','Guardar','save')}</div>`;
+  $('#dlg').showModal();
+}
+async function guardar(){
+  const t=$('#f_t').value.trim(); if(!t||!$('#f_f').value)return alert('Falta la fecha o el título.');
+  const id=edit?.id||crypto.randomUUID();
+  const quitar=[...document.querySelectorAll('[data-q]:checked')].map(c=>c.dataset.q);
+  let anexos=(edit?.anexos||[]).filter(a=>!quitar.includes(a.path));
+  if(quitar.length)await sb.storage.from('anexos').remove(quitar);
+  for(const f of $('#f_a').files){
+    const path=`${owner}/${id}/${Date.now()}_${f.name.replace(/[^\w.\-]/g,'_')}`;
+    const {error}=await sb.storage.from('anexos').upload(path,f); if(error)return alert(error.message);
+    anexos.push({name:f.name,path});
+  }
+  const {error}=await sb.from('actividades').upsert({id,user_id:owner,fecha:$('#f_f').value,hora:$('#f_h').value||'08:00',titulo:t,descripcion:$('#f_d').value,estado:$('#f_e').value,anexos});
+  if(error)return alert(error.message);
+  $('#dlg').close(); show();
+}
+async function reporte(){
+  const a=$('#d1').value,b=$('#d2').value,rs=await q(a,b,'pendiente');
+  $('#rep').innerHTML=`<h2>Reporte de actividades pendientes</h2><p>Del ${a} al ${b} · ${rs.length} actividad(es)</p>
+  <table><tr><th>Fecha</th><th>Hora</th><th>Actividad</th><th>Anexos</th></tr>${rs.map(r=>`<tr><td>${r.fecha}</td><td>${r.hora.slice(0,5)}</td><td><b>${esc(r.titulo)}</b><br>${esc(r.descripcion||'')}</td><td>${(r.anexos||[]).length}</td></tr>`).join('')}</table>`;
+  setTimeout(()=>print(),150);
+}
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const b64=bl=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(bl)});
+const st=m=>$('#cm').innerHTML=m;
+function dlgCopias(){
+  $('#dlg').innerHTML=`<h2 style="margin:0 0 6px;font-size:1.1rem">Copias de seguridad</h2>
+  <div class="d">Agenda de ${esc(ownerEmail())}. El archivo se llama agenda_AAAA-MM-DD.json e incluye los anexos.</div>
+  <div class="bar">${ib('⬇️','Descargar','cd')}${ib('📤','Compartir','cs')}${ib('✔️','Comprobar','cc')}${w()?ib('♻️','Restaurar','cr'):''}${ib('✖️','Cerrar','cancel')}</div>
+  <input type="file" id="cf" accept=".json,application/json" hidden><div id="cm" class="d"></div>`;
+  $('#dlg').showModal();
+}
+async function comprobar(f){
+  let d;try{d=JSON.parse(await f.text())}catch{return{ok:false,msg:'❌ El archivo no es una copia válida.'}}
+  if(d.app!='agenda'||!Array.isArray(d.actividades))return{ok:false,msg:'❌ No es una copia de esta agenda.'};
+  if(await sha(JSON.stringify(d.actividades))!=d.sha256)return{ok:false,msg:'❌ La copia está dañada o fue modificada: la suma de control no coincide.'};
+  const n=d.actividades.reduce((t,r)=>t+r.anexos.length,0);
+  return{ok:true,d,msg:`✅ Copia íntegra: ${d.actividades.length} actividades y ${n} anexos. Creada el ${d.creada.slice(0,16).replace('T',' ')} (agenda de ${esc(d.agenda)}).`};
+}
+async function copia(compartir){
+  st('Generando copia…');
+  const {data,error}=await sb.from('actividades').select('*').eq('user_id',owner).order('fecha').order('hora');
+  if(error)return st('❌ '+esc(error.message));
+  const acts=[];
+  for(const r of data){const an=[];for(const a of r.anexos||[]){const {data:bl}=await sb.storage.from('anexos').download(a.path);an.push({name:a.name,path:a.path,data:bl?await b64(bl):null})}acts.push({...r,anexos:an})}
+  const doc={app:'agenda',version:1,creada:new Date().toISOString(),agenda:ownerEmail(),sha256:await sha(JSON.stringify(acts)),actividades:acts};
+  const f=new File([JSON.stringify(doc)],`agenda_${iso(new Date())}.json`,{type:'application/json'});
+  const c=await comprobar(f); st(c.msg); if(!c.ok)return;
+  if(compartir&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:f.name})}catch{}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
+  if(compartir)st(c.msg+'<br>Tu navegador no permite compartir archivos: se descargó para que lo envíes tú.');
+}
+async function archivo(f){
+  st('Comprobando…');const c=await comprobar(f);st(c.msg);
+  if(modo!='cr'||!c.ok)return;
+  if(!confirm(`¿Restaurar ${c.d.actividades.length} actividades en la agenda de ${ownerEmail()}? Las que ya existan se reemplazan; las demás se conservan.`))return;
+  let n=0;
+  for(const r of c.d.actividades){
+    const an=[];
+    for(const a of r.anexos){
+      const path=owner+'/'+a.path.split('/').slice(1).join('/');
+      if(a.data){const bin=Uint8Array.from(atob(a.data),ch=>ch.charCodeAt(0));
+        const {error}=await sb.storage.from('anexos').upload(path,new Blob([bin]),{upsert:true});if(error)return st('❌ '+esc(error.message))}
+      an.push({name:a.name,path});
+    }
+    const {error}=await sb.from('actividades').upsert({id:r.id,user_id:owner,fecha:r.fecha,hora:r.hora,titulo:r.titulo,descripcion:r.descripcion,estado:r.estado,anexos:an});
+    if(error)return st('❌ '+esc(error.message)); st(`Restaurando… ${++n}/${c.d.actividades.length}`);
+  }
+  st(`✅ Restauradas ${n} actividades.`);show();
+}
+async function dlgPermisos(){
+  const {data}=await sb.rpc('mis_permisos');
+  $('#dlg').innerHTML=`<h2 style="margin:0 0 6px;font-size:1.1rem">Quién puede ver o editar mi agenda</h2>
+  ${(data||[]).map(p=>`<div class="card" style="margin:4px 0"><div class="info">${esc(p.email)} <span class="d">· ${p.nivel}</span></div>${ib('🚫','Quitar','quitar',p.id)}</div>`).join('')||'<div class="d">Aún no compartes tu agenda.</div>'}
+  <label>Correo de la persona (debe tener cuenta)</label><input id="pe" type="email">
+  <label>Permiso</label><select id="pn"><option value="lectura">Solo lectura</option><option value="escritura">Lectura y escritura</option></select>
+  <div class="bar" style="justify-content:flex-end">${ib('✖️','Cerrar','cancel')}${ib('➕','Dar acceso','dar')}</div>`;
+  if(!$('#dlg').open)$('#dlg').showModal();
+}
+document.addEventListener('change',e=>{
+  if(e.target.id=='fe'){fe=e.target.value;show()}
+  else if(e.target.id=='ag'){owner=e.target.value;nivel=owner==user.id?'escritura':agendas.find(a=>a.owner_id==owner).nivel;show()}
+  else if(e.target.id=='cf'&&e.target.files[0])archivo(e.target.files[0]);
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]'); if(!b)return; const a=b.dataset.a,id=b.dataset.id,r=rows.find(x=>x.id==id);
+  if(a=='tab'){tab=+id;show()}
+  else if(a=='prev'){wk=addD(wk,-7);show()} else if(a=='next'){wk=addD(wk,7);show()}
+  else if(a=='hoy'){wk=mon(new Date());tab=(new Date().getDay()+6)%7;show()}
+  else if(a=='new')form(); else if(a=='edit')form(r); else if(a=='cancel')$('#dlg').close(); else if(a=='save')guardar();
+  else if(a=='est'){await sb.from('actividades').update({estado:r.estado=='pendiente'?'gestionado':'pendiente'}).eq('id',id);show()}
+  else if(a=='del'){if(confirm('¿Borrar esta actividad y sus anexos?')){const p=(r.anexos||[]).map(x=>x.path);if(p.length)await sb.storage.from('anexos').remove(p);await sb.from('actividades').delete().eq('id',id);show()}}
+  else if(a=='abrir'){const win=open('','_blank');const {data}=await sb.storage.from('anexos').createSignedUrl(b.dataset.p,120);if(data)win.location=data.signedUrl;else{win.close();alert('No se pudo abrir el anexo.')}}
+  else if(a=='bajar'){const nm=r.anexos.find(x=>x.path==b.dataset.p)?.name||'anexo';const {data}=await sb.storage.from('anexos').createSignedUrl(b.dataset.p,120,{download:nm});if(data){const l=document.createElement('a');l.href=data.signedUrl;l.download=nm;l.click()}else alert('No se pudo descargar el anexo.')}
+  else if(a=='qanexo'){if(confirm('¿Borrar este anexo?')){await sb.storage.from('anexos').remove([b.dataset.p]);await sb.from('actividades').update({anexos:r.anexos.filter(x=>x.path!=b.dataset.p)}).eq('id',id);show()}}
+  else if(a=='pordia'||a=='porsem'||a=='buscar'){
+    const d=pd($('#d1').value);ver.e=$('#ve').value;
+    if(a=='pordia'){ver.d1=ver.d2=iso(d)} else if(a=='porsem'){ver.d1=iso(mon(d));ver.d2=iso(addD(mon(d),6))} else{ver.d1=$('#d1').value;ver.d2=$('#d2').value}
+    show()}
+  else if(a=='rep')reporte();
+  else if(a=='copias')dlgCopias(); else if(a=='perm')dlgPermisos();
+  else if(a=='cd'||a=='cs')copia(a=='cs');
+  else if(a=='cc'||a=='cr'){modo=a;$('#cf').value='';$('#cf').click()}
+  else if(a=='dar'){const {error}=await sb.rpc('compartir_agenda',{p_email:$('#pe').value,p_nivel:$('#pn').value});if(error)alert(error.message);dlgPermisos()}
+  else if(a=='quitar'){await sb.from('permisos').delete().eq('id',id);dlgPermisos()}
+  else if(a=='out'){await sb.auth.signOut()}
+  else if(a=='login'||a=='signup'){
+    const c={email:$('#em').value,password:$('#pw').value};
+    const {error,data}=await(a=='login'?sb.auth.signInWithPassword(c):sb.auth.signUp(c));
+    if(error)alert(error.message); else if(a=='signup'&&!data.session)alert('Revisa tu correo para confirmar la cuenta.');
+  }
+});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;
+  setTimeout(async()=>{if(user){owner=user.id;nivel='escritura';agendas=(await sb.rpc('mis_agendas')).data||[]}show()},0)});
+</script></body></html>
