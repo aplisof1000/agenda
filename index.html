@@ -77,7 +77,7 @@ function lista(rs,conFecha){
   ${(r.anexos||[]).map(a=>`<div class="anx">📎 <span>${esc(a.name)}</span>${ib('👁️','Ver','abrir',r.id,a.path)}${ib('⬇️','Descargar','bajar',r.id,a.path)}${w()?ib('🗑️','Borrar','qanexo',r.id,a.path):''}</div>`).join('')}</div>
   <div class="acc">${!w()?'<span class="d">Solo lectura</span>':ib(r.estado=='pendiente'?'✅':'↩️',r.estado=='pendiente'?'Gestionar':'Reabrir','est',r.id)+ib('✏️','Editar','edit',r.id)+ib('🗑️','Borrar','del',r.id)}</div></div>`).join('');
 }
-function top(){
+function barra(){
   const sel=agendas.length?`<div><label>Agenda de</label><select id="ag"><option value="${user.id}">Mi agenda</option>${agendas.map(a=>`<option value="${a.owner_id}" ${a.owner_id==owner?'selected':''}>${esc(a.email)} (${a.nivel})</option>`).join('')}</select></div>`:'';
   return `<div class="bar">${sel}<span class="sp"></span>${ib('💾','Copias','copias')}${ib('👥','Permisos','perm')}</div>`;
 }
@@ -89,7 +89,7 @@ async function show(){
     <div class="bar">${ib('🔑','Entrar','login')}${ib('🆕','Crear cuenta','signup')}</div></div>`;return;}
   const hoy=(new Date().getDay()+6)%7;
   let h=`<h1>Agenda semanal</h1><div class="tabs">${DIAS.map((d,i)=>`<button data-a="tab" data-id="${i}" class="${i==tab?'on':''} ${i==hoy&&iso(wk)==iso(mon(new Date()))?'hoy':''}">${d}</button>`).join('')}<button data-a="tab" data-id="7" class="${tab==7?'on':''}">Anuario</button></div>`;
-  h+=top();
+  h+=barra();
   if(tab<7){
     const f=iso(addD(wk,tab)); rows=await q(f,f,fe);
     h+=`<div class="bar">${ib('⬅️','Semana ant.','prev')}${ib('📍','Hoy','hoy')}${ib('➡️','Semana sig.','next')}<span class="sp"></span>
